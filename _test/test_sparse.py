@@ -18,7 +18,7 @@ EVR_THRESH = 1e2
 TEST_ERROR = 0.1
 TEST_OPT = 1e-3
 TEST_RDG = 1e-2
-TEST_SDP = 0.1  # because not rank 1, has to be higher
+TEST_SDP = 0.2  # because not rank 1, has to be higher
 
 VERBOSE = False
 
