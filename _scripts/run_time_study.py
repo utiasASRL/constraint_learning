@@ -177,6 +177,7 @@ def run_time_study(
                 add_redundant_constr=add_redundant_constr,
                 n_threads_list=n_threads_list,
                 n_seeds=n_seeds,
+                print_local_status=debug,
             )
             df.to_pickle(fname)
             print("saved final as", fname)

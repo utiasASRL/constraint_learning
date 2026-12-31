@@ -25,7 +25,7 @@ SOLVER_KWARGS = {
     "Nelder-Mead": dict(xatol=1e-10, maxiter=200),  # absolute step size
     "Powell": dict(ftol=1e-6, xtol=1e-10, maxiter=200),
     "TNC": dict(gtol=1e-6, xtol=1e-10, maxiter=200),
-    "GN": dict(tol=1e-6, gtol=1e-6, maxiter=1000, use_norm=np.inf),
+    "GN": dict(tol=-np.inf, gtol=1e-6, maxiter=1000, use_norm=np.inf),
 }
 
 

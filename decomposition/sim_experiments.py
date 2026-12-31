@@ -76,6 +76,17 @@ def get_relative_gap(cost_sdp, cost_global):
         return abs(cost_global - cost_sdp) / (1 + abs(cost_global) + abs(cost_sdp))
 
 
+def record_local_status(data_dict, method, info, print_status=False):
+    termination = info["term_crit"] if "term_crit" in info else info["msg"]
+    data_dict[f"n iter {method}"] = info["n_iter"]
+    data_dict[f"termination {method}"] = termination
+    if print_status:
+        print(
+            f"{method}: success={info['success']}, "
+            f"n_iter={info['n_iter']}, termination={termination}"
+        )
+
+
 def generate_results(
     lifter: MatWeightLocLifter,
     n_params_list=[10],
@@ -86,6 +97,7 @@ def generate_results(
     fname="",
     use_methods=USE_METHODS,
     add_redundant_constr=ADD_REDUNDANT,
+    print_local_status=False,
 ):
     if add_redundant_constr:
         red_parameters = {"": False, "-redun": True}
@@ -123,8 +135,11 @@ def generate_results(
                 theta_est, info, cost = new_lifter.local_solver(
                     theta_gt, new_lifter.y_, verbose=VERBOSE
                 )
-                data_dict["success local-gt"] = info["success"]
                 data_dict["t local-gt"] = time.time() - t1
+                data_dict["success local-gt"] = info["success"]
+                record_local_status(
+                    data_dict, "local-gt", info, print_status=print_local_status
+                )
                 data_dict["cost local-gt"] = cost
                 for key, val in new_lifter.get_error(theta_hat=theta_est).items():
                     data_dict[f"{key} local-gt"] = val
@@ -137,8 +152,11 @@ def generate_results(
                 theta_est, info, cost = new_lifter.local_solver(
                     theta_rand, new_lifter.y_, verbose=VERBOSE
                 )
-                data_dict["success local"] = info["success"]
                 data_dict["t local"] = time.time() - t1
+                data_dict["success local"] = info["success"]
+                record_local_status(
+                    data_dict, "local", info, print_status=print_local_status
+                )
                 data_dict["cost local"] = cost
                 for key, val in new_lifter.get_error(theta_hat=theta_est).items():
                     data_dict[f"{key} local"] = val

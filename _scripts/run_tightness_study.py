@@ -284,6 +284,7 @@ def run_tightness_study(
                 use_methods=mw_methods,
                 add_redundant_constr=True,
                 n_threads_list=n_threads_list,
+                print_local_status=debug,
             )
             df.to_pickle(fname)
             print("saved final as", fname)
@@ -314,6 +315,7 @@ def run_tightness_study(
                 use_methods=USE_METHODS,
                 add_redundant_constr=False,
                 n_threads_list=n_threads_list,
+                print_local_status=debug,
             )
             df.to_pickle(fname)
             print("saved final as", fname)

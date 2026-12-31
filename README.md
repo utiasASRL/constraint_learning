@@ -95,6 +95,7 @@ make results_sparsity_test_range_only
 make results_sparsity_test_matrix_weighted
 ```
 These targets regenerate debug results and save plots as PNG files in `_results_sparsity_test`. The range-only test includes five problem sizes in its timing study and noise levels 0.01, 0.1, and 1.0 in its EVR/RDG study. It took about 3 minutes on one laptop; runtime depends on hardware. The matrix-weighted test uses a smaller timing study and skips `SDP-redun` in debug mode to reduce runtime. It takes about 10 minutes.  
+During debug runs, the noise and timing studies also print each local solver's success, iteration count, and termination reason; this reporting is excluded from the measured solver time.
 
 ## Contributors
 
