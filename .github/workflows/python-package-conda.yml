@@ -18,9 +18,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v3
-      with: 
-        token: ${{ secrets.CONSTRAINT_LEARNING_PAT }}
+    - uses: actions/checkout@v4
+      with:
+        token: ${{ secrets.CONSTRAINT_LEARNING_PAT || github.token }}
         submodules: true
     - name: Set up Python 3.10
       uses: actions/setup-python@v3
