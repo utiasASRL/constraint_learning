@@ -25,7 +25,7 @@ jobs:
         token: ${{ secrets.CONSTRAINT_LEARNING_PAT }}
         submodules: true
 
-    - uses: conda-incubator/setup-miniconda#v3
+    - uses: conda-incubator/setup-miniconda@v3
       with:
         environment-file: environment.yml
         activate-environment: constraint_learning
