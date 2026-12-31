@@ -89,6 +89,13 @@ conda activate constraint_learning
 make results_sparsity
 ```
 
+For a smaller debug run of both problem families, use `make results_sparsity_test`. To run only one family:
+```
+make results_sparsity_test_range_only
+make results_sparsity_test_matrix_weighted
+```
+These targets regenerate debug results and save plots as PNG files in `_results_sparsity_test`. The range-only test includes five problem sizes in its timing study and noise levels 0.01, 0.1, and 1.0 in its EVR/RDG study. It took about 3 minutes on one laptop; runtime depends on hardware. The matrix-weighted test uses a smaller timing study and skips `SDP-redun` in debug mode to reduce runtime. It takes about 10 minutes.  
+
 ## Contributors
 
 - Frederike Dümbgen

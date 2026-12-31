@@ -108,7 +108,9 @@ def plot_success(fname, use_methods=USE_METHODS):
     savefig(fig, fname.replace(".pkl", f"_{label}.png"))
 
 
-def plot_boxplots(fname, label="error", log=True, use_methods=USE_METHODS):
+def plot_boxplots(
+    fname, label="error", log=True, use_methods=USE_METHODS, save_pdf=True
+):
     df = pd.read_pickle(fname)
     print(f"read {fname}")
     value_vars = [f"{label} local"] + [f"{label} {method}" for method in use_methods]
@@ -163,10 +165,13 @@ def plot_boxplots(fname, label="error", log=True, use_methods=USE_METHODS):
     ax.set_xticklabels([f"{n:.2f}" for n in noises])
     ax.grid(axis="y")
     savefig(fig, fname.replace(".pkl", f"_{label}.png"))
-    savefig(fig, fname.replace(".pkl", f"_{label}.pdf"))
+    if save_pdf:
+        savefig(fig, fname.replace(".pkl", f"_{label}.pdf"))
 
 
-def plot_tightness_study(fname, ylabels=["EVR", "RDG"], use_methods=USE_METHODS):
+def plot_tightness_study(
+    fname, ylabels=["EVR", "RDG"], use_methods=USE_METHODS, save_pdf=True
+):
     df = pd.read_pickle(fname)
     print(f"read {fname}")
     for label in ylabels:
@@ -233,10 +238,17 @@ def plot_tightness_study(fname, ylabels=["EVR", "RDG"], use_methods=USE_METHODS)
             continue
         ax.set_xlabel("noise")
         savefig(fig, fname.replace(".pkl", f"_{label}.png"))
-        savefig(fig, fname.replace(".pkl", f"_{label}.pdf"))
+        if save_pdf:
+            savefig(fig, fname.replace(".pkl", f"_{label}.pdf"))
 
 
-def run_tightness_study(results_dir=RESULTS_DIR, overwrite=False, debug=False):
+def run_tightness_study(
+    results_dir=RESULTS_DIR,
+    overwrite=False,
+    debug=False,
+    include_range_only=True,
+    include_matrix_weighted=True,
+):
     if debug:
         appendix = "noisetest"
         n_params_list = [100]
@@ -252,62 +264,96 @@ def run_tightness_study(results_dir=RESULTS_DIR, overwrite=False, debug=False):
         n_noises = 5
         n_seeds = N_SEEDS
 
-    lifter_mw = MatWeightLocLifter(n_landmarks=8, n_poses=10)
-    lifter_ro = RangeOnlyLocLifter(
-        n_landmarks=8, n_positions=10, reg=Reg.CONSTANT_VELOCITY, d=2, level="no"
-    )
-
-    fname = f"{results_dir}/{lifter_mw}_{appendix}.pkl"
-    if overwrite or not os.path.exists(fname):
-        np.random.seed(SEED)
-        noise_list = np.logspace(0, 1, n_noises)  # from 1 pixel to 10 pixels
-        df = generate_results(
-            lifter_mw,
-            n_params_list=n_params_list,
-            fname=fname,
-            noise_list=noise_list,
-            sparsity_list=sparsity_list,
-            n_seeds=n_seeds,
-            use_methods=USE_METHODS,
-            add_redundant_constr=True,
-            n_threads_list=n_threads_list,
+    if include_matrix_weighted:
+        lifter_mw = MatWeightLocLifter(n_landmarks=8, n_poses=10)
+        fname = f"{results_dir}/{lifter_mw}_{appendix}.pkl"
+        if overwrite or not os.path.exists(fname):
+            np.random.seed(SEED)
+            noise_list = np.logspace(0, 1, n_noises)  # from 1 pixel to 10 pixels
+            mw_methods = USE_METHODS.copy()
+            if debug:
+                mw_methods.pop("SDP-redun")
+                print("Debug mode: skipping SDP-redun for the matrix-weighted study")
+            df = generate_results(
+                lifter_mw,
+                n_params_list=n_params_list,
+                fname=fname,
+                noise_list=noise_list,
+                sparsity_list=sparsity_list,
+                n_seeds=n_seeds,
+                use_methods=mw_methods,
+                add_redundant_constr=True,
+                n_threads_list=n_threads_list,
+            )
+            df.to_pickle(fname)
+            print("saved final as", fname)
+        plot_tightness_study(
+            fname=fname, use_methods=USE_METHODS_MW, save_pdf=not debug
         )
-        df.to_pickle(fname)
-        print("saved final as", fname)
-    plot_tightness_study(fname=fname, use_methods=USE_METHODS_MW)
 
-    fname = f"{results_dir}/{lifter_ro}_{appendix}.pkl"
-    if overwrite or not os.path.exists(fname):
-        np.random.seed(SEED)
-        noise_list = np.logspace(-2, 0, n_noises)  # from 1cm to 1m
+    if include_range_only:
+        lifter_ro = RangeOnlyLocLifter(
+            n_landmarks=8,
+            n_positions=10,
+            reg=Reg.CONSTANT_VELOCITY,
+            d=2,
+            level="no",
+        )
         fname = f"{results_dir}/{lifter_ro}_{appendix}.pkl"
-        df = generate_results(
-            lifter_ro,
-            n_params_list=n_params_list,
-            fname=fname,
-            noise_list=noise_list,
-            sparsity_list=sparsity_list,
-            n_seeds=n_seeds,
-            use_methods=USE_METHODS,
-            add_redundant_constr=False,
-            n_threads_list=n_threads_list,
+        if overwrite or not os.path.exists(fname):
+            np.random.seed(SEED)
+            n_range_only_noises = 3 if debug else n_noises
+            noise_list = np.logspace(-2, 0, n_range_only_noises)
+            df = generate_results(
+                lifter_ro,
+                n_params_list=n_params_list,
+                fname=fname,
+                noise_list=noise_list,
+                sparsity_list=sparsity_list,
+                n_seeds=n_seeds,
+                use_methods=USE_METHODS,
+                add_redundant_constr=False,
+                n_threads_list=n_threads_list,
+            )
+            df.to_pickle(fname)
+            print("saved final as", fname)
+        plot_tightness_study(
+            fname=fname, use_methods=USE_METHODS_RO, save_pdf=not debug
         )
-        df.to_pickle(fname)
-        print("saved final as", fname)
-    plot_tightness_study(fname=fname, use_methods=USE_METHODS_RO)
 
 
-def plot_accuracy_study_all(results_dir=RESULTS_DIR, debug=False):
+def plot_accuracy_study_all(
+    results_dir=RESULTS_DIR,
+    debug=False,
+    include_range_only=True,
+    include_matrix_weighted=True,
+):
     appendix = "noisetest" if debug else "noise"
-    lifter_mw = MatWeightLocLifter(n_landmarks=8, n_poses=10)
-    lifter_ro = RangeOnlyLocLifter(
-        n_landmarks=8, n_positions=10, reg=Reg.CONSTANT_VELOCITY, d=2, level="no"
-    )
-    fname = f"{results_dir}/{lifter_mw}_{appendix}.pkl"
-    plot_boxplots(fname=fname, label="error", use_methods=USE_METHODS_MW)
+    if include_matrix_weighted:
+        lifter_mw = MatWeightLocLifter(n_landmarks=8, n_poses=10)
+        fname = f"{results_dir}/{lifter_mw}_{appendix}.pkl"
+        plot_boxplots(
+            fname=fname,
+            label="error",
+            use_methods=USE_METHODS_MW,
+            save_pdf=not debug,
+        )
 
-    fname = f"{results_dir}/{lifter_ro}_{appendix}.pkl"
-    plot_boxplots(fname=fname, label="error", use_methods=USE_METHODS_RO)
+    if include_range_only:
+        lifter_ro = RangeOnlyLocLifter(
+            n_landmarks=8,
+            n_positions=10,
+            reg=Reg.CONSTANT_VELOCITY,
+            d=2,
+            level="no",
+        )
+        fname = f"{results_dir}/{lifter_ro}_{appendix}.pkl"
+        plot_boxplots(
+            fname=fname,
+            label="error",
+            use_methods=USE_METHODS_RO,
+            save_pdf=not debug,
+        )
 
 
 def plot_success_study_all(results_dir=RESULTS_DIR, debug=False):

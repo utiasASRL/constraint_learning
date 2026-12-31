@@ -4,7 +4,19 @@ results_sparsity_server:
 
 results_sparsity:
 	- mkdir _results_sparsity
-	python _scripts/generate_sparsity_results.py --directory="_results_sparsity" --overwrite
+	PYTHONPATH=. python _scripts/generate_sparsity_results.py --directory="_results_sparsity" --overwrite
+
+results_sparsity_test:
+	- mkdir _results_sparsity_test
+	MPLBACKEND=Agg PYTHONPATH=. python _scripts/generate_sparsity_results.py --directory="_results_sparsity_test" --overwrite --debug
+
+results_sparsity_test_range_only:
+	- mkdir _results_sparsity_test
+	MPLBACKEND=Agg PYTHONPATH=. python _scripts/generate_sparsity_results.py --directory="_results_sparsity_test" --overwrite --debug --no-matrix-weighted
+
+results_sparsity_test_matrix_weighted:
+	- mkdir _results_sparsity_test
+	MPLBACKEND=Agg PYTHONPATH=. python _scripts/generate_sparsity_results.py --directory="_results_sparsity_test" --overwrite --debug --no-range-only
 
 results_server_plot:
 	- mkdir _results_server_v3

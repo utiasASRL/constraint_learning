@@ -46,7 +46,7 @@ def custom_plot(ax, x, y, data, **unused):
             continue
 
 
-def plot_timing(df, xlabel="", fname="", use_methods=USE_METHODS):
+def plot_timing(df, xlabel="", fname="", use_methods=USE_METHODS, save_pdf=True):
     for label, plot in zip(["t", "cost"], [custom_plot, sns.barplot]):
         value_vars = [f"{label} {m}" for m in use_methods]
         value_vars = set(value_vars).intersection(df.columns.unique())
@@ -108,37 +108,71 @@ def plot_timing(df, xlabel="", fname="", use_methods=USE_METHODS):
         ax.grid("on")
         ax.set_xlabel(xlabel)
         savefig(fig, fname.replace(".pkl", f"_{label}.png"))
-        savefig(fig, fname.replace(".pkl", f"_{label}.pdf"))
+        if save_pdf:
+            savefig(fig, fname.replace(".pkl", f"_{label}.pdf"))
 
 
-def run_time_study(results_dir=RESULTS_DIR, overwrite=False, debug=False):
+def run_time_study(
+    results_dir=RESULTS_DIR,
+    overwrite=False,
+    debug=False,
+    include_range_only=True,
+    include_matrix_weighted=True,
+):
     if debug:
         appendix = "timetest"
-        n_params_list = np.logspace(1, 6, 21).astype(int)[:2]
-        n_threads_list = [10]
-        n_seeds = 2
+        n_params = np.logspace(1, 6, 21).astype(int)
+        range_only_n_params_list = n_params[:5]
+        matrix_weighted_n_params_list = n_params[:2]
+        n_threads_list = [2]
+        n_seeds = 1
     else:
         appendix = "time"
-        n_params_list = np.logspace(1, 6, 21).astype(int)[:11]
+        n_params = np.logspace(1, 6, 21).astype(int)[:11]
+        range_only_n_params_list = n_params
+        matrix_weighted_n_params_list = n_params
         n_threads_list = [10]
         n_seeds = N_SEEDS
 
     np.random.seed(0)
-    lifter_ro = RangeOnlyLocLifter(
-        n_landmarks=8, n_positions=10, reg=Reg.CONSTANT_VELOCITY, d=2
-    )
-    lifter_mat = MatWeightLocLifter(n_landmarks=8, n_poses=10)
-    if overwrite:
-        for lifter in [lifter_ro, lifter_mat]:
-            fname = f"{results_dir}/{lifter}_{appendix}.pkl"
-            add_redundant_constr = (
-                True if isinstance(lifter, MatWeightLocLifter) else False
+    studies = []
+    if include_range_only:
+        lifter_ro = RangeOnlyLocLifter(
+            n_landmarks=8, n_positions=10, reg=Reg.CONSTANT_VELOCITY, d=2
+        )
+        studies.append(
+            (
+                lifter_ro,
+                False,
+                "number of positions",
+                USE_METHODS_RO,
+                range_only_n_params_list,
             )
+        )
+    if include_matrix_weighted:
+        lifter_mat = MatWeightLocLifter(n_landmarks=8, n_poses=10)
+        studies.append(
+            (
+                lifter_mat,
+                True,
+                "number of poses",
+                USE_METHODS_MW,
+                matrix_weighted_n_params_list,
+            )
+        )
+
+    if overwrite:
+        use_methods = list(USE_METHODS)
+        if debug and include_matrix_weighted:
+            use_methods.remove("SDP-redun")
+            print("Debug mode: skipping SDP-redun for the matrix-weighted timing study")
+        for lifter, add_redundant_constr, _, _, n_params_list in studies:
+            fname = f"{results_dir}/{lifter}_{appendix}.pkl"
             df = generate_results(
                 lifter,
                 n_params_list=n_params_list,
                 fname=fname,
-                use_methods=list(USE_METHODS.keys()),
+                use_methods=use_methods,
                 noise_list=[lifter.NOISE],
                 add_redundant_constr=add_redundant_constr,
                 n_threads_list=n_threads_list,
@@ -147,15 +181,16 @@ def run_time_study(results_dir=RESULTS_DIR, overwrite=False, debug=False):
             df.to_pickle(fname)
             print("saved final as", fname)
 
-    fname = f"{results_dir}/{lifter_ro}_{appendix}.pkl"
-    df = pd.read_pickle(fname)
-    xlabel = "number of positions"
-    plot_timing(df, xlabel=xlabel, fname=fname, use_methods=USE_METHODS_RO)
-
-    xlabel = "number of poses"
-    fname = f"{results_dir}/{lifter_mat}_{appendix}.pkl"
-    df = pd.read_pickle(fname)
-    plot_timing(df, xlabel=xlabel, fname=fname, use_methods=USE_METHODS_MW)
+    for lifter, _, xlabel, plot_methods, _ in studies:
+        fname = f"{results_dir}/{lifter}_{appendix}.pkl"
+        df = pd.read_pickle(fname)
+        plot_timing(
+            df,
+            xlabel=xlabel,
+            fname=fname,
+            use_methods=plot_methods,
+            save_pdf=not debug,
+        )
 
 
 if __name__ == "__main__":

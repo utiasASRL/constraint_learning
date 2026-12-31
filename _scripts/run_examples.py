@@ -1,4 +1,14 @@
+import sys
+from pathlib import Path
+
 import numpy as np
+import matplotlib.pyplot as plt
+
+if __package__ in (None, ""):
+    project_root = str(Path(__file__).resolve().parent.parent)
+    if project_root not in sys.path:
+        sys.path.insert(0, project_root)
+
 from cert_tools.linalg_tools import rank_project
 from cert_tools.sdp_solvers import solve_sdp
 
@@ -139,4 +149,5 @@ def run_example(results_dir=RESULTS_DIR, appendix="exampleRO", n_landmarks=8):
 if __name__ == "__main__":
     run_example(appendix="exampleRO")
     run_example(appendix="exampleMW", n_landmarks=3)
+    plt.show()
     # run_example(appendix="exampleMWslam", n_landmarks=8)
