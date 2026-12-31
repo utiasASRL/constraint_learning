@@ -20,6 +20,7 @@ jobs:
     steps:
     - uses: actions/checkout@v4
       with:
+        token: ${{ secrets.CONSTRAINT_LEARNING_PAT }}
         submodules: true
     - name: Set up Python 3.10
       uses: actions/setup-python@v3
