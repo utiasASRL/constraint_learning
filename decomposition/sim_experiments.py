@@ -228,7 +228,9 @@ def generate_results(
                     print(f"cost {method}: {info['cost']:.2f}")
 
                     x_ADMM, evr_mean = extract_solution(new_lifter, X_list)
-                    theta_ADMM = new_lifter.get_theta_from_x(x=x_ADMM)
+                    theta_ADMM = new_lifter.get_theta_from_x(
+                            x=np.hstack([1.0, x_ADMM.flatten()])
+                    )
                     for key, val in new_lifter.get_error(theta_hat=theta_ADMM).items():
                         data_dict[f"{key} {method}"] = val
                     data_dict[f"EVR {method}"] = evr_mean

@@ -40,7 +40,9 @@ if __name__ == "__main__":
         tol=1e-10,
     )
     x_dSDP, evr_mean = extract_solution(new_lifter, X_list_dSDP)
-    theta_dSDP = new_lifter.get_theta_from_x(x=x_dSDP)
+    theta_dSDP = new_lifter.get_theta_from_x(
+            x=np.hstack([1.0, x_dSDP.flatten()])
+    )
 
     X_list_admm, info_admm = solve_alternating(
         deepcopy(clique_list),
@@ -49,7 +51,9 @@ if __name__ == "__main__":
         **new_lifter.ADMM_OPTIONS,
     )
     x_admm, evr_mean = extract_solution(new_lifter, X_list_admm)
-    theta_admm = new_lifter.get_theta_from_x(x=x_admm)
+    theta_admm = new_lifter.get_theta_from_x(
+            x=np.hstack([1.0, x_admm.flatten()])
+    )
 
     fig, axs = plt.subplots(1, 2, sharex=True)
     new_lifter.prob.plot(ax=axs[0])
