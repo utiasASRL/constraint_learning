@@ -56,6 +56,30 @@ class StereoLifter(StateLifter, ABC):
             d=d, level=level, param_level=param_level, variable_list=variable_list
         )
 
+    def get_clique_vars_ij(self, *args):
+        var_dict = {
+            "h": self.var_dict["h"],
+            "x": self.var_dict["x"],
+        }
+        var_dict.update({f"z_{i}": self.var_dict[f"z_{i}"] for i in args})
+        return var_dict
+
+    def get_clique_vars(self, i, n_overlap=0):
+        used_landmarks = list(range(i, min(i + n_overlap + 1, self.n_landmarks)))
+        vars = {
+            "h": self.var_dict["h"],
+            "x": self.var_dict["x"],
+        }
+        for j in used_landmarks:
+            vars.update({f"z_{j}": self.var_dict[f"z_{j}"]})
+        return vars
+
+    def base_size(self):
+        return self.var_dict["h"] + self.var_dict["x"]
+
+    def landmark_size(self):
+        return self.var_dict["z_0"]
+
     def get_all_variables(self):
         return [["h", "x"] + [f"z_{i}" for i in range(self.n_landmarks)]]
 
@@ -197,6 +221,10 @@ class StereoLifter(StateLifter, ABC):
             assert abs(cz @ pj * u_xj + tz * u_xj - cx @ pj - tx) < 1e-10
             assert abs(u_zj * cz @ pj + u_zj * tz - 1) < 1e-10
         elif self.d == 3:
+            # TODO(FD) below is from a previous formulation
+            # (doesn't correspond to comments above)
+            # but it should still pass as it's equivalent.
+            # should be changed to the one in the docs.
             x = self.get_x()
             # fmt: off
             (_, tx, ty, tz, cx1, cx2, cx3, cy1, cy2, cy3, cz1, cz2, cz3, u_x1, u_y1, u_z1, *_) = x
@@ -222,6 +250,9 @@ class StereoLifter(StateLifter, ABC):
         return []
 
         A_known = []
+
+        print("Not using known stereo templates because they depend on the landmarks.")
+        return A_known
         z_dim = self.get_level_dims()[self.level]
 
         if "x" not in var_dict or "h" not in var_dict:

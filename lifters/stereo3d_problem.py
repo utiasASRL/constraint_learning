@@ -140,7 +140,7 @@ def local_solver(
     p_w: np.array,
     W: np.array,
     M: np.array,
-    max_iters: int = 100,
+    max_iters: int = 200,
     min_update_norm: float = 1e-10,
     gtol=1e-6,
     log: bool = False,
@@ -199,7 +199,7 @@ def local_solver(
             info["success"] = True
             info["msg"] = f"converged in gradient after {i} iterations."
             break
-        elif perturb_mag <= min_update_norm:
+        elif perturb_mag <= -min_update_norm:
             info["success"] = True
             info["msg"] = f"reached minimum stepsize after {i} iterations."
             if rmse_g > 1e-5:

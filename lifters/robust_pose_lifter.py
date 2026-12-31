@@ -68,6 +68,7 @@ class RobustPoseLifter(StateLifter, ABC):
         """
         self.beta = beta
         self.n_landmarks = n_landmarks
+        self.n_cliques = n_landmarks - 1
 
         self.robust = robust
         self.level = level
@@ -93,8 +94,7 @@ class RobustPoseLifter(StateLifter, ABC):
                 [rho * u * np.log10(1 + np.exp(hi / u)) for hi in self.h_list(t)]
             )
         except RuntimeWarning:
-            PENALTY_U *= 0.1
-            u = PENALTY_U
+            u *= 0.1
             return np.sum(
                 [rho * u * np.log10(1 + np.exp(hi / u)) for hi in self.h_list(t)]
             )
@@ -114,6 +114,37 @@ class RobustPoseLifter(StateLifter, ABC):
             var_dict.update({f"w_{i}": 1 for i in range(self.n_landmarks)})
             var_dict.update({"z_0": n**2})
         return var_dict
+
+    def get_clique_vars(self, i, n_overlap=0):
+        used_landmarks = list(range(i, min(i + n_overlap + 1, self.n_landmarks)))
+        vars = {
+            "h": self.var_dict["h"],
+            "t": self.var_dict["t"],
+            "c": self.var_dict["c"],
+        }
+        for j in used_landmarks:
+            vars.update(
+                {f"w_{j}": self.var_dict[f"w_{j}"], f"z_{j}": self.var_dict[f"z_{j}"]}
+            )
+        return vars
+
+    def get_clique_vars_ij(self, *args):
+        var_dict = {
+            "h": self.var_dict["h"],
+            "t": self.var_dict["t"],
+            "c": self.var_dict["c"],
+        }
+        for i in args:
+            var_dict.update(
+                {f"w_{i}": self.var_dict[f"w_{i}"], f"z_{i}": self.var_dict[f"z_{i}"]}
+            )
+        return var_dict
+
+    def base_size(self):
+        return self.var_dict["h"] + self.var_dict["t"] + self.var_dict["c"]
+
+    def node_size(self):
+        return self.var_dict["z_0"] + self.var_dict["w_0"]
 
     def get_all_variables(self):
         all_variables = ["h", "t", "c"]

@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from auto_template.learner import Learner
+from lifters.matweight_lifter import MatWeightLocLifter
 from lifters.mono_lifter import MonoLifter
 from lifters.range_only_lifters import RangeOnlyLocLifter
 from lifters.stereo2d_lifter import Stereo2DLifter
@@ -52,6 +53,7 @@ LIMITS = {
         "oneshot": 12,
     },
     RangeOnlyLocLifter: {"level": "quad", "oneshot": 15},
+    MatWeightLocLifter: {"oneshot": 10},
 }
 
 
@@ -78,6 +80,7 @@ def create_newinstance(lifter, n_params, n_outliers=None):
             level=lifter.level,
             d=lifter.d,
             variable_list=None,
+            reg=lifter.reg,
         )
     elif type(lifter) is MonoLifter:
         new_lifter = MonoLifter(
@@ -96,6 +99,11 @@ def create_newinstance(lifter, n_params, n_outliers=None):
             d=lifter.d,
             variable_list=None,
             n_outliers=lifter.n_outliers if not n_outliers else n_outliers,
+        )
+    elif type(lifter) is MatWeightLocLifter:
+        new_lifter = MatWeightLocLifter(
+            n_poses=n_params,
+            n_landmarks=lifter.n_landmarks,
         )
     else:
         raise ValueError(lifter)

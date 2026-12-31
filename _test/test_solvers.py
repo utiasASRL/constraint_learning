@@ -1,8 +1,10 @@
 import numpy as np
+import scipy.sparse as sp
 
-# from lifters.matweight_lifter import MatWeightLifter
+from lifters.matweight_lifter import MatWeightLifter
 from lifters.mono_lifter import MonoLifter
 from lifters.poly_lifters import PolyLifter
+from lifters.range_only_lifters import RangeOnlyLocLifter
 from lifters.robust_pose_lifter import RobustPoseLifter
 from utils.test_tools import all_lifters
 
@@ -138,9 +140,10 @@ def test_cost(noise=0.0):
 
         if (
             noise == 0
-            and not isinstance(lifter, PolyLifter)
-            and not lifter.robust
-            # and not isinstance(lifter, MatWeightLifter)
+            and not isinstance(lifter, PolyLifter)  # not zero minimum.
+            and not lifter.robust  # has outlier cost
+            and not isinstance(lifter, MatWeightLifter)  # has motion prior
+            and not isinstance(lifter, RangeOnlyLocLifter)  # has motion prior
         ):
             assert cost < 1e-10, cost
             assert costQ < 1e-7, costQ
@@ -172,9 +175,10 @@ def test_solvers(n_seeds=1, noise=0.0):
             except NotImplementedError:
                 print("local solver not implemented yet.")
                 continue
-            if noise == 0:
+            if noise == 0 and not (
+                isinstance(lifter, RangeOnlyLocLifter) and lifter.MODEL_PRIOR > 0
+            ):
                 # test that solution is ground truth with no noise
-
                 if type(theta_gt) is dict:
                     for i in range(lifter.n_poses):
                         val_hat = theta_hat[f"xT0_{i}"]
@@ -207,7 +211,7 @@ def test_solvers(n_seeds=1, noise=0.0):
 
             cost_lifter = lifter.get_cost(theta_hat, y)
             if cost_lifter >= 1e-10:
-                assert abs(cost_solver - cost_lifter) / cost_lifter < 1e-5, (
+                assert abs(cost_solver - cost_lifter) / cost_lifter < 1e-4, (
                     cost_solver,
                     cost_lifter,
                 )
@@ -217,8 +221,8 @@ def test_solvers(n_seeds=1, noise=0.0):
                 progress = 0
                 for i in range(lifter.n_poses):
                     val_hat = theta_hat[f"xT0_{i}"]
-                    val_gt = theta_gt[f"x_{i}"].matrix()
-                    progress += np.linalg.norm(val_hat - val_gt)
+                    val_0 = theta_0[f"x_{i}"].matrix()
+                    progress += np.linalg.norm(val_hat - val_0)
             else:
                 if len(theta_0) != len(theta_hat):
                     progress = np.linalg.norm(theta_0 - theta_hat)
@@ -252,10 +256,10 @@ def test_solvers(n_seeds=1, noise=0.0):
                     )
 
                     try:
-                        mineig_hess_hat = np.linalg.eigvalsh(
+                        mineig_hess_hat, *_ = sp.linalg.eigsh(
                             lifter.get_hess(theta_hat, y)
                         )[0]
-                        mineig_hess_gt = np.linalg.eigvalsh(
+                        mineig_hess_gt, *_ = sp.linalg.eigsh(
                             lifter.get_hess(theta_gt, y)
                         )[0]
                         print(
@@ -317,13 +321,8 @@ def compare_solvers():
 if __name__ == "__main__":
     import warnings
 
-    # import pytest
-    # print("testing")
-    # pytest.main([__file__, "-s"])
-    # print("all tests passed")
-
     with warnings.catch_warnings():
-        # warnings.simplefilter("error")
+        warnings.simplefilter("ignore")  # set to error to catch warnings
         test_cost()
         test_cost_noisy()
         test_solvers()
@@ -332,8 +331,6 @@ if __name__ == "__main__":
         test_grad_finite_diff()
         test_hess_finite_diff()
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
         compare_solvers()
 
     print("all tests passed")

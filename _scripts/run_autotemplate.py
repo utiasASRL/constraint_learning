@@ -6,6 +6,7 @@ import pandas as pd
 
 from auto_template.learner import Learner
 from auto_template.sim_experiments import save_autotight_order
+from lifters.matweight_lifter import MatWeightLocLifter
 from lifters.mono_lifter import MonoLifter
 from lifters.range_only_lifters import RangeOnlyLocLifter
 from lifters.stereo2d_lifter import Stereo2DLifter
@@ -14,8 +15,8 @@ from lifters.wahba_lifter import WahbaLifter
 
 RECOMPUTE = True
 
+DEBUG = False
 RESULTS_DIR = "_results_v4"
-debug = False
 
 LIFTERS_NO = [
     (Stereo2DLifter, dict(n_landmarks=3, param_level="no", level="no")),
@@ -31,10 +32,11 @@ LIFTERS = [
     (MonoLifter, dict(n_landmarks=5, d=3, robust=False, level="no", n_outliers=0)),
     (WahbaLifter, dict(n_landmarks=5, d=3, robust=True, level="xwT", n_outliers=1)),
     (MonoLifter, dict(n_landmarks=6, d=3, robust=True, level="xwT", n_outliers=1)),
+    (MatWeightLocLifter, dict(n_landmarks=5, n_poses=2, level="no")),
 ]
 
 
-def generate_results(lifters_list, seed=0, results_dir=RESULTS_DIR, debug=debug):
+def generate_results(lifters_list, seed=0, results_dir=RESULTS_DIR, debug=DEBUG):
     all_list = []
     for Lifter, dict in lifters_list:
         if debug and Lifter in [MonoLifter, Stereo3DLifter]:
@@ -94,7 +96,7 @@ def generate_results(lifters_list, seed=0, results_dir=RESULTS_DIR, debug=debug)
     # Run lifter that are tight
 
 
-def run_all_tight(recompute=RECOMPUTE, results_dir=RESULTS_DIR, debug=debug):
+def run_all_tight(recompute=RECOMPUTE, results_dir=RESULTS_DIR, debug=DEBUG):
     fname = f"{results_dir}/all_df_new.pkl"
     try:
         assert recompute is False
@@ -126,6 +128,7 @@ def run_all_tight(recompute=RECOMPUTE, results_dir=RESULTS_DIR, debug=debug):
         "rangeonlyloc3d_quad": f"RO ($\\vc{{y}}_n$)",
         "stereo2d_urT_ppT": "stereo (2d)",
         "stereo3d_urT_ppT": "stereo (3d)",
+        "mw_loc_3d": "MW-loc (3d)",
     }
     fname = f"{results_dir}/all_df.tex"
     with open(fname, "w") as f:
@@ -165,7 +168,7 @@ def run_all_tight(recompute=RECOMPUTE, results_dir=RESULTS_DIR, debug=debug):
     print("\nwrote above in", fname)
 
 
-def run_all(recompute=RECOMPUTE, results_dir=RESULTS_DIR, debug=debug):
+def run_all(recompute=RECOMPUTE, results_dir=RESULTS_DIR, debug=DEBUG):
     # Run lifters that are not tight
     if recompute and not debug:
         np.random.seed(0)

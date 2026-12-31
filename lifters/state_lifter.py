@@ -1,4 +1,5 @@
 import itertools
+from copy import deepcopy
 
 import matplotlib.pylab as plt
 import numpy as np
@@ -8,7 +9,6 @@ from cert_tools.linalg_tools import find_dependent_columns, get_nullspace
 from lifters.base_class import BaseClass
 from poly_matrix import PolyMatrix, unroll
 from utils.common import upper_triangular
-from utils.plotting_tools import plot_singular_values
 
 
 def ravel_multi_index_triu(index_tuple, shape):
@@ -79,7 +79,7 @@ class StateLifter(BaseClass):
     REDUCE_DEPENDENT = False
 
     # properties of template scaling
-    ALL_PAIRS = True
+    ALL_PAIRS = False
     # Below only have effect if ALL_PAIRS is False.
     # Then, they determine the clique size hierarchy.
     CLIQUE_SIZE = 5
@@ -167,10 +167,19 @@ class StateLifter(BaseClass):
         ), "Need to overwrite get_level_dims to use level different than 'no'"
         return {"no": 0}
 
+    def get_theta_from_x(self, x):
+        theta = {}
+        i = 0
+        for var_name, var_size in self.var_dict.items():
+            if var_name != self.HOM:
+                theta[var_name] = x[i : i + var_size]
+            i += var_size
+        return theta
+
     @property
     def theta(self):
         if self.theta_ is None:
-            self.theta_ = self.generate_random_theta()
+            self.theta_ = deepcopy(self.generate_random_theta())
         return self.theta_
 
     @theta.setter
@@ -334,9 +343,12 @@ class StateLifter(BaseClass):
         return A_learned
 
     def get_A_learned_simple(
-        self, A_known=[], var_dict=None, method=METHOD, verbose=False
+        self, A_known=[], var_dict=None, method=METHOD, verbose=False, output_poly=False
     ) -> list:
         import time
+
+        if var_dict is None:
+            var_dict = self.var_dict
 
         t1 = time.time()
         Y = self.generate_Y_simple(var_subset=var_dict, factor=1.5)
@@ -358,6 +370,11 @@ class StateLifter(BaseClass):
         A_learned = self.generate_matrices_simple(basis, var_dict=var_dict)
         if verbose:
             print(f"get matrices ({len(A_learned)}): {time.time() - t1:4.4f}")
+
+        if output_poly:
+            A_learned = [
+                PolyMatrix.init_from_sparse(A, var_dict=var_dict)[0] for A in A_learned
+            ]
         return A_learned
 
     def get_A_known(self, var_dict=None) -> list:
@@ -612,106 +629,46 @@ class StateLifter(BaseClass):
             poly_row[self.HOM, key] = val
         return poly_row
 
-    def zero_pad_subvector(self, b, var_subset, target_subset=None):
-        b_row = self.convert_b_to_polyrow(b, var_subset)
-        target_row_dict = self.var_dict_row(var_subset=target_subset)
-
-        # find out if the relevant variables of b are a subset of target_subset.
-        if set(b_row.variable_dict_j).issubset(target_row_dict):
-            return self.zero_pad_subvector_old(b, var_subset, target_subset)
-        else:
-            return None
-
-    def zero_pad_subvector_old(self, b, var_subset, target_subset=None):
-        """Add zero padding to b vector learned for a subset of variables(e.g. as obtained from learning method)"""
-        var_dict = self.get_var_dict(var_subset)
-        if target_subset is None:
-            target_subset = self.var_dict
-        dim_X = self.get_dim_X(var_subset)
-        param_dict = self.get_param_idx_dict(var_subset)
-
-        # default is that b is an augmented vector (with parameters)
-        if len(b) != dim_X * len(param_dict):
-            # can call this function with "a" vector (equivalent to b without parameters)
-            b = self.augment_using_zero_padding(b)
-
-        param_dict_target = self.get_param_idx_dict(target_subset)
-        dim_X_target = self.get_dim_X(target_subset)
-        bi_all = np.zeros(self.get_dim_Y(target_subset))
-        for p, key in enumerate(param_dict.keys()):
-            block = b[p * dim_X : (p + 1) * (dim_X)]
-            mat_small = self.create_symmetric(block, eps_sparse=self.EPS_SPARSE)
-            poly_mat, __ = PolyMatrix.init_from_sparse(mat_small, var_dict)
-            mat_target = poly_mat.get_matrix(target_subset).toarray()
-
-            pt = param_dict_target[key]
-            bi_all[pt * dim_X_target : (pt + 1) * dim_X_target] = mat_target[
-                np.triu_indices(mat_target.shape[0])
-            ]
-
-        # below doesn't pass. this would make for a cleaner implementation, consider fixing.
-        # poly_row = self.convert_b_to_polyrow(b, var_subset)
-        # row_target_dict = self.var_dict_all(target_subset)
-        # bi_all_test = poly_row.get_matrix(
-        #    (["h"], row_target_dict), output_type="dense"
-        # ).flatten()
-        # np.testing.assert_allclose(bi_all, bi_all_test)
-        return bi_all
-
-    def get_basis_list(
-        self,
-        var_subset,
-        A_known: list = [],
-        plot: bool = False,
-        method: str = METHOD,
+    def apply_templates(
+        self, templates, starting_index=0, var_dict=None, all_pairs=None
     ):
-        print("Warning: do not use get_basis_list anymore, it is not efficient.")
-        """Generate list of PolyRow basis vectors"""
-        basis_list = []
+        from utils.constraint import Constraint, remove_dependent_constraints
 
-        Y = self.generate_Y(var_subset=var_subset)
-        if len(A_known):
-            A_known = self.extract_A_known(A_known, var_subset, output_type="dense")
-            Y = np.r_[Y, A_known]
-            for i in range(A_known.shape[0]):
-                basis_list.append(self.convert_b_to_polyrow(A_known[i], var_subset))
+        if all_pairs is None:
+            all_pairs = self.ALL_PAIRS
+        if var_dict is None:
+            var_dict = self.var_dict
 
-        for i in range(self.N_CLEANING_STEPS + 1):
-            # TODO(FD) can e enforce lin. independance to previously found
-            # matrices at this point?
-            basis_new, S = self.get_basis(Y, method=method)
-            corank = basis_new.shape[0]
+        new_constraints = []
+        index = starting_index
+        for template in templates:
+            constraints = self.apply_template(
+                template.polyrow_b_, var_dict=var_dict, all_pairs=all_pairs
+            )
+            template.applied_list = []
+            for new_constraint in constraints:
+                template.applied_list.append(
+                    Constraint.init_from_polyrow_b(
+                        index=index,
+                        polyrow_b=new_constraint,
+                        lifter=self,
+                        template_idx=template.index,
+                        known=template.known,
+                        mat_var_dict=var_dict,
+                    )
+                )
+                new_constraints += template.applied_list
+                index += 1
 
-            if corank == 0:
-                print(f"{var_subset}: no new learned matrices found")
-                return basis_list
-            print(f"{var_subset}: {corank} learned matrices found")
-            self.test_S_cutoff(S, corank)
-            bad_bins = self.clean_Y(basis_new, Y, S[-corank:], plot)
-            if len(bad_bins) > 0:
-                print(f"deleting {len(bad_bins)}")
-                Y = np.delete(Y, bad_bins, axis=0)
-            else:
-                break
+        if len(new_constraints):
+            remove_dependent_constraints(new_constraints)
+        return new_constraints
 
-        if plot:
-            plot_singular_values(S, eps=self.EPS_SVD)
-
-        # find out which of the constraints are linearly dependant of the others.
-        current_basis = None
-        for i, bi_sub in enumerate(basis_new):
-            bi_poly = self.convert_b_to_polyrow(bi_sub, var_subset, tol=self.EPS_SPARSE)
-            ai = self.get_reduced_a(bi_sub, var_subset)
-            basis_list.append(bi_poly)
-            if current_basis is None:
-                current_basis = ai[None, :]
-            else:
-                current_basis = np.r_[current_basis, ai[None, :]]
-        return basis_list
-
-    def apply_template(self, bi_poly, n_landmarks=None, verbose=False):
-        if n_landmarks is None:
-            n_landmarks = self.n_landmarks
+    def apply_template(self, bi_poly, var_dict=None, verbose=False, all_pairs=None):
+        if all_pairs is None:
+            all_pairs = self.ALL_PAIRS
+        if var_dict is None:
+            var_dict = self.var_dict
 
         new_poly_rows = []
         # find the number of variables that this constraint touches.
@@ -731,9 +688,38 @@ class StateLifter(BaseClass):
         elif len(unique_idx) > 2:
             raise ValueError("unexpected triple dependencies!")
 
-        variable_indices = self.get_variable_indices(self.var_dict)
-        # if z_0 is in this constraint, repeat the constraint for each landmark.
-        for idx in itertools.combinations(variable_indices, len(unique_idx)):
+        landmarks = self.get_variable_indices(var_dict)
+
+        # For example, if z_0 is in this constraint, repeat the constraint for each landmark.
+        if all_pairs:
+            idx_list = list(itertools.combinations(landmarks, len(unique_idx)))
+        else:
+            if len(unique_idx) == 1:
+                idx_list = [[i] for i in landmarks]
+            else:
+                # below creates, for example with CLIQUE_SIZE=3 and len(unique_idx)=2:
+                # [0, 1],[0, 2],[1, 2],[2, 3],[2, 4],[3, 4]
+                clique_size = max(self.CLIQUE_SIZE, len(unique_idx))
+                step = self.STEP_SIZE
+                idx_list = []
+                # was : for i in np.arange(len(landmarks) - clique_size + 1, step=step):
+                for i in np.arange(len(landmarks), step=step):
+                    end_idx = min(i + clique_size, len(landmarks))
+                    for pair in itertools.combinations(
+                        range(i, end_idx), len(unique_idx)
+                    ):
+                        idx_list.append(tuple([landmarks[p] for p in pair]))
+
+                # remove duplicate tuples
+                idx_list = [t for t in {i: None for i in idx_list}]
+
+                # for debugging
+                # mask = sp.csr_array(([1]*len(idx_list), ([i[0] for i in idx_list], [i[1] for i in idx_list])), (len(landmarks), len(landmarks)))
+                # plt.matshow(mask.toarray())
+
+        for idx in idx_list:
+            if verbose:
+                print(idx, end=",")
             new_poly_row = PolyMatrix(symmetric=False)
             for key in bi_poly.variable_dict_j:
                 # need intermediate variables cause otherwise z_0 -> z_1 -> z_2 etc. can happen.
@@ -743,11 +729,19 @@ class StateLifter(BaseClass):
                     key_ij = key_ij.replace(f"w_{from_}", f"wi_{to_}")
                     key_ij = key_ij.replace(f"z_{from_}", f"zi_{to_}")
                     key_ij = key_ij.replace(f"p_{from_}", f"pi_{to_}")
+                    key_ij = key_ij.replace(f"xC_{from_}", f"xCi_{to_}")
+                    key_ij = key_ij.replace(f"xt_{from_}", f"xti_{to_}")
+                    key_ij = key_ij.replace(f"xt0_{from_}", f"xt0i_{to_}")
+                    key_ij = key_ij.replace(f"m_{from_}", f"mi_{to_}")
                 key_ij = (
                     key_ij.replace("zi", "z")
                     .replace("pi", "p")
                     .replace("xi", "x")
                     .replace("wi", "w")
+                    .replace("xCi", "xC")
+                    .replace("xti", "xt")
+                    .replace("xt0i", "xt0")
+                    .replace("mi", "m")
                 )
                 if verbose and (key != key_ij):
                     print("changed", key, "to", key_ij)
@@ -767,39 +761,6 @@ class StateLifter(BaseClass):
                 new_poly_row[self.HOM, key_ij] = bi_poly["h", key]
             new_poly_rows.append(new_poly_row)
         return new_poly_rows
-
-    def apply_templates(
-        self, templates, starting_index=0, var_dict=None, all_pairs=None
-    ):
-        from utils.constraint import Constraint, remove_dependent_constraints
-
-        if all_pairs is None:
-            all_pairs = self.ALL_PAIRS
-        if var_dict is None:
-            var_dict = self.var_dict
-
-        new_constraints = []
-        index = starting_index
-        for template in templates:
-            constraints = self.apply_template(template.polyrow_b_)
-            template.applied_list = []
-            for new_constraint in constraints:
-                template.applied_list.append(
-                    Constraint.init_from_polyrow_b(
-                        index=index,
-                        polyrow_b=new_constraint,
-                        lifter=self,
-                        template_idx=template.index,
-                        known=template.known,
-                        mat_var_dict=var_dict,
-                    )
-                )
-                new_constraints += template.applied_list
-                index += 1
-
-        if len(new_constraints):
-            remove_dependent_constraints(new_constraints)
-        return new_constraints
 
     def get_vec_around_gt(self, delta: float = 0):
         """Sample around ground truth.
@@ -1071,13 +1032,15 @@ class StateLifter(BaseClass):
                         raise ValueError(errors)
         return max_violation, j_bad
 
-    def get_A0(self, var_subset=None):
+    def get_A0(self, var_subset=None, output_poly=False):
         if var_subset is not None:
             var_dict = {k: self.var_dict[k] for k in var_subset}
         else:
             var_dict = self.var_dict
         A0 = PolyMatrix()
         A0[self.HOM, self.HOM] = 1.0
+        if output_poly:
+            return A0
         return A0.get_matrix(var_dict)
 
     def get_A_b_list(self, A_list, var_subset=None):

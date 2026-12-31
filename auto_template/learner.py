@@ -1,14 +1,13 @@
 import time
 from copy import deepcopy
 
-import matplotlib
 import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 from cert_tools.linalg_tools import find_dependent_columns, rank_project
 from cert_tools.sdp_solvers import solve_feasibility_sdp
-from cert_tools.sdp_solvers import solve_lambda_cvxpy as solve_lambda
-from cert_tools.sdp_solvers import solve_sdp_cvxpy
+from matplotlib.patches import Rectangle
+from matplotlib.colors import SymLogNorm
 
 from lifters.state_lifter import StateLifter
 from poly_matrix.poly_matrix import PolyMatrix
@@ -22,6 +21,19 @@ from utils.plotting_tools import (
     plot_singular_values,
     savefig,
 )
+
+USE_FUSION = False
+
+if USE_FUSION:
+    # TODO(FD) for some reason, cvxpy is much better at solving for lambda than
+    # the fusion API. My guess is that it deals better with redundant constraints
+    # (of which there are many).
+    from cert_tools.sdp_solvers import solve_lambda_cvxpy as solve_lambda
+    from cert_tools.sdp_solvers import solve_sdp_fusion as solve_sdp
+else:
+    from cert_tools.sdp_solvers import solve_lambda_cvxpy as solve_lambda
+    from cert_tools.sdp_solvers import solve_sdp_cvxpy as solve_sdp
+
 
 plt = import_plt()
 
@@ -513,7 +525,7 @@ class Learner(object):
 
         # compute lambas by solving dual problem
         options_cvxpy["accept_unknown"] = True
-        X, info = solve_sdp_cvxpy(
+        X, info = solve_sdp(
             self.solver_vars["Q"],
             A_b_list_all,
             B_list=B_list,
@@ -630,10 +642,10 @@ class Learner(object):
             return n_new, n_all
         return 0, len(self.constraints)
 
-    def apply_templates(self):
+    def apply_templates(self, all_pairs=True):
         # the new templates are all the ones corresponding to the new matrix variables.
         new_constraints = self.lifter.apply_templates(
-            self.templates, self.constraint_index
+            self.templates, self.constraint_index, all_pairs=all_pairs
         )
         self.constraint_index += len(new_constraints)
         if not len(new_constraints):
@@ -988,7 +1000,7 @@ class Learner(object):
             for i, (_, row) in enumerate(df.iterrows()):
                 if row["required (sorted)"] < 0:
                     ax.add_patch(
-                        matplotlib.patches.Rectangle(
+                        Rectangle(
                             (ax.get_xlim()[0], i - 0.5),
                             ax.get_xlim()[1] + 0.5,
                             1.0,
@@ -1064,7 +1076,7 @@ class Learner(object):
 
         vmin = min(-np.max(Q), np.min(Q))
         vmax = max(np.max(Q), -np.min(Q))
-        norm = matplotlib.colors.SymLogNorm(10**-5, vmin=vmin, vmax=vmax)
+        norm = SymLogNorm(10**-5, vmin=vmin, vmax=vmax)
         im1 = axs[1].matshow(Q, norm=norm)
 
         for ax in axs:
